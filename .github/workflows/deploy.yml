@@ -1,30 +1,46 @@
 name: Deploy OneCart
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p _app
+          unzip -q ./*.zip -d _app
+          PKG=$(find _app -name package.json -not -path "*/node_modules/*" | head -n 1)
+          echo "APP_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: unzip -q "$(ls *.zip | head -1)"
-      - run: npm install
-        working-directory: onecart
-      - run: npm run build
-        working-directory: onecart
-        env:
-          VITE_REPO_URL: https://github.com/${{ github.repository }}
+
+      - name: Install and build
+        run: |
+          cd "$APP_DIR"
+          npm install
+          npm run build -- --base=/onecart/
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: onecart/dist
+          path: ${{ env.APP_DIR }}/dist
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
